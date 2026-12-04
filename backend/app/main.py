@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -29,12 +30,11 @@ from app.utils.seed import seed_database
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+_seed_lock = threading.Lock()
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    if settings.AUTO_SEED_ON_EMPTY:
+def _auto_seed_worker() -> None:
+    with _seed_lock:
         db = SessionLocal()
         try:
             seed_database(db)
@@ -43,6 +43,14 @@ async def lifespan(app: FastAPI):
             db.rollback()
         finally:
             db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    if settings.AUTO_SEED_ON_EMPTY and settings.ENVIRONMENT != "test":
+        # Run seeding in background so Uvicorn binds $PORT immediately for Render health checks
+        threading.Thread(target=_auto_seed_worker, daemon=True).start()
     yield
 
 

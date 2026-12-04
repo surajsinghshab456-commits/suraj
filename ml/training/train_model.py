@@ -166,7 +166,7 @@ def train_and_evaluate() -> dict[str, Any]:
     candidates = {
         "logistic_regression": LogisticRegression(max_iter=1000, random_state=42),
         "random_forest": RandomForestClassifier(
-            n_estimators=200, max_depth=10, min_samples_leaf=5, random_state=42, n_jobs=-1
+            n_estimators=100, max_depth=10, min_samples_leaf=5, random_state=42, n_jobs=1
         ),
         "gradient_boosting": GradientBoostingClassifier(
             n_estimators=150, learning_rate=0.06, max_depth=3, random_state=42

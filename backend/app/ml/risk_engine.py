@@ -75,9 +75,6 @@ class CreditRiskEngine:
         pipe = Pipeline([("preprocessor", pre), ("classifier", RandomForestClassifier(n_estimators=120, max_depth=10, random_state=42))])
         pipe.fit(X, y)
 
-        model_path.parent.mkdir(parents=True, exist_ok=True)
-        meta_path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(pipe, model_path)
         meta = {
             "selected_model": "random_forest",
             "dataset_size": n,
@@ -86,7 +83,19 @@ class CreditRiskEngine:
                 "Excludes protected attributes by design.",
             ],
         }
-        meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        try:
+            model_path.parent.mkdir(parents=True, exist_ok=True)
+            meta_path.parent.mkdir(parents=True, exist_ok=True)
+            joblib.dump(pipe, model_path)
+            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        except OSError:
+            tmp_dir = Path("/tmp/loanwise_ml")
+            tmp_dir.mkdir(parents=True, exist_ok=True)
+            joblib.dump(pipe, tmp_dir / "credit_risk_model.joblib")
+            (tmp_dir / "model_metrics.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+        self._pipeline = pipe
+        self._metadata = meta
 
     def _ensure_loaded(self) -> None:
         model_path, meta_path = self._resolve_asset_paths()
@@ -116,9 +125,14 @@ class CreditRiskEngine:
 
                     train_and_evaluate()
                     model_path, meta_path = self._resolve_asset_paths()
+                    self._pipeline = joblib.load(model_path)
                 else:
                     self._bootstrap_fallback_model(model_path, meta_path)
-                self._pipeline = joblib.load(model_path)
+
+        if self._pipeline is not None and hasattr(self._pipeline, "named_steps"):
+            clf = self._pipeline.named_steps.get("classifier")
+            if clf is not None and hasattr(clf, "n_jobs"):
+                clf.n_jobs = 1
 
         if self._metadata is None and meta_path.exists():
             self._metadata = json.loads(meta_path.read_text(encoding="utf-8"))
