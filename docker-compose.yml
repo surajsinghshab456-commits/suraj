@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: loanwise-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-loanwise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-loanwise}
+      POSTGRES_DB: ${POSTGRES_DB:-loanwise}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-loanwise}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: loanwise-backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-loanwise}:${POSTGRES_PASSWORD:-loanwise}@db:5432/${POSTGRES_DB:-loanwise}
+      SECRET_KEY: ${SECRET_KEY:-change-this-to-a-long-random-secret-key-in-production}
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      ML_MODEL_PATH: /app/ml/models/credit_risk_model.joblib
+      ML_METADATA_PATH: /app/ml/evaluation/model_metrics.json
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./ml:/app/ml
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: loanwise-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

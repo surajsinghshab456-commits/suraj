@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: loanwise-ai-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: AUTO_SEED_ON_EMPTY
+        value: "true"
+      - key: CORS_ORIGINS
+        value: http://localhost:3000
+      - key: CORS_ORIGIN_REGEX
+        value: https://.*\.vercel\.app
+      - key: DATABASE_URL
+        fromDatabase:
+          name: loanwise-ai-db
+          property: connectionString
+
+databases:
+  - name: loanwise-ai-db
+    plan: free
+    databaseName: loanwise
+    user: loanwise
